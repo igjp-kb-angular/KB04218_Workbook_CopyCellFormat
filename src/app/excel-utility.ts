@@ -1,10 +1,8 @@
-import { saveAs } from 'file-saver'; // npm package: 'file-saver': '^1.3.8'
-import { Workbook } from 'igniteui-angular-excel';
-import { WorkbookFormat } from 'igniteui-angular-excel';
-import { WorkbookSaveOptions } from 'igniteui-angular-excel';
+import { saveAs } from 'file-saver';
+import { Workbook, WorkbookFormat, WorkbookLoadOptions, WorkbookSaveOptions } from 'igniteui-angular-excel';
 
 export class ExcelUtility {
-  public static getExtension(format: WorkbookFormat) {
+  public static getExtension(format: WorkbookFormat): string {
     switch (format) {
       case WorkbookFormat.StrictOpenXml:
       case WorkbookFormat.Excel2007:
@@ -20,36 +18,14 @@ export class ExcelUtility {
       case WorkbookFormat.Excel97To2003Template:
         return '.xlt';
     }
+    return '';
   }
 
-  public static load(file: File): Promise<Workbook> {
+  public static async loadFromUrl(url: string): Promise<Workbook> {
+    const response = await fetch(url);
+    const data = new Uint8Array(await response.arrayBuffer());
     return new Promise<Workbook>((resolve, reject) => {
-      ExcelUtility.readFileAsUint8Array(file).then((a) => {
-        Workbook.load(a, null, (w) => {
-          resolve(w);
-        }, (e) => {
-          reject(e);
-        });
-      }, (e) => {
-        reject(e);
-      });
-    });
-  }
-
-  public static loadFromUrl(url: string): Promise<Workbook> {
-    return new Promise<Workbook>((resolve, reject) => {
-      const req = new XMLHttpRequest();
-      req.open('GET', url, true);
-      req.responseType = 'arraybuffer';
-      req.onload = (d) => {
-        const data = new Uint8Array(req.response);
-        Workbook.load(data, null, (w) => {
-          resolve(w);
-        }, (e) => {
-          reject(e);
-        });
-      };
-      req.send();
+      Workbook.load(data, new WorkbookLoadOptions(), (w) => resolve(w), (e) => reject(e));
     });
   }
 
@@ -58,41 +34,15 @@ export class ExcelUtility {
       const opt = new WorkbookSaveOptions();
       opt.type = 'blob';
 
-      workbook.save(opt, (d) => {
-        const fileExt = ExcelUtility.getExtension(workbook.currentFormat);
-        const fileName = fileNameWithoutExtension + fileExt;
-        saveAs(d as Blob, fileName);
-        resolve(fileName);
-      }, (e) => {
-        reject(e);
-      });
-    });
-  }
-
-  private static readFileAsUint8Array(file: File): Promise<Uint8Array> {
-    return new Promise<Uint8Array>((resolve, reject) => {
-      const fr = new FileReader();
-      fr.onerror = (e) => {
-        reject(fr.error);
-      };
-
-      if (fr.readAsBinaryString) {
-        fr.onload = (e) => {
-          const rs = (fr as any).resultString;
-          const str: string = rs != null ? rs : fr.result;
-          const result = new Uint8Array(str.length);
-          for (let i = 0; i < str.length; i++) {
-            result[i] = str.charCodeAt(i);
-          }
-          resolve(result);
-        };
-        fr.readAsBinaryString(file);
-      } else {
-        fr.onload = (e) => {
-          resolve(new Uint8Array(fr.result as ArrayBuffer));
-        };
-        fr.readAsArrayBuffer(file);
-      }
+      workbook.save(
+        opt,
+        (d) => {
+          const fileName = fileNameWithoutExtension + ExcelUtility.getExtension(workbook.currentFormat);
+          saveAs(d as Blob, fileName);
+          resolve(fileName);
+        },
+        (e) => reject(e),
+      );
     });
   }
 }
